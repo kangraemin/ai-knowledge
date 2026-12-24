@@ -2,12 +2,9 @@
 
 # learnings-for-claude
 
-**Claude는 세션이 끊기면 모든 걸 잊습니다. 이 시스템은 잊지 않습니다.**
+**Claude Code가 일하기 전에 읽고, 배운 뒤에 적는 지식 저장소**
 
-Claude가 스스로 읽고 쓰는 파일 기반 지식 라이브러리 —
-같은 내용을 두 번 다시 설명하지 않아도 됩니다.
-
-[설치](#설치) · [작동 방식](#작동-방식) · [MCP 서버](#mcp-서버) · [저장 관리 방식](#저장-관리-방식) · [Notion 연동](#notion-연동-선택) · [구조](#구조)
+[설치](#설치) · [작동 방식](#작동-방식) · [MCP 서버](#mcp-서버) · [팀 모드](#팀-모드-postgresql) · [한계](#한계)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/claude-library-mcp)](https://pypi.org/project/claude-library-mcp/)
@@ -16,97 +13,88 @@ Claude가 스스로 읽고 쓰는 파일 기반 지식 라이브러리 —
 
 </div>
 
----
+Claude Code는 세션이 끝나면 전부 잊어요. 이상한 API 문제를 같이 풀어도 다음 주에 같은 곳에서 또 막혀요. 고친 코드는 남지만 거기서 배운 것은 남지 않아요.
 
-## 문제
+이 프로젝트는 배운 것을 남겨요. 마크다운 파일 폴더, Claude Code 훅(정해진 순간에 실행되는 스크립트), 검색 서버로 이루어져 있어요. 저장소 이름은 `ai-knowledge`이고, 스크립트와 문서에서는 프로젝트 이름인 `learnings-for-claude`를 써요.
 
-Claude와 반복 작업하다 보면 이런 일이 생깁니다:
-
-- API 버그를 디버깅함. Claude와 함께 우회 방법을 찾음.
-- 다음 세션에서 Claude가 같은 버그에 또 걸림.
-- 또 설명함. 또 설명함.
-
-코드에는 수정이 남지만, 거기서 배운 *원칙*은 남지 않습니다.
-
-이 시스템은 원칙을 남깁니다.
-
----
+- **배운 것은 필요할 때 찾아요.** Claude가 MCP(AI가 바깥 도구를 부르는 규약)로 폴더를 검색해요.
+- **정한 것은 알아서 들어와요.** 프로젝트를 열면 거기서 이미 정한 내용이 새 세션에 들어가요.
+- **기록은 대부분 자동이에요.** 대화에서 교정이나 원인 발견을 알아채면 Claude에게 적으라고 시켜요.
+- **전부 평범한 파일이에요.** 직접 읽고 고치고 git으로 관리할 수 있어요. 데이터베이스는 없어도 돼요.
 
 ## 작동 방식
 
-**쓰기** — 아래 상황에서 Claude가 자동으로 기록합니다:
-
-- 실험 / 백테스트 결론이 났을 때
-- 접근법을 수정받았을 때 ("그건 그렇게 안 돼")
-- 더 나은 방법을 발견했을 때
-- 에러나 버그로 API/라이브러리 동작을 알게 됐을 때
-- 아티클이나 문서에서 유효한 인사이트를 얻었을 때
-- 세션에서 분석/비교한 결과가 재사용 가능할 때 (Query 파일백)
-
-저장 전 **Prediction Error 필터**: "예상과 달랐나? 다음에 또 삽질할 것 같나?" — 문서에 있는 내용이면 저장 안 함.
-
-세션 종료 시 `SessionEnd` 훅이 실행되고, Claude가 대화를 리뷰하여 기록할 내용이 있으면 파일을 쓰고 커밋합니다.
-
-**읽기** — MCP 서버(`claude-library-mcp`)가 라이브러리를 검색 가능하게 합니다. 기술적 질문에 답하거나 접근법을 제안하기 전, Claude가 라이브러리에서 관련 학습을 검색합니다.
-
-**흐름:**
-
-```
-세션 종료
-    → SessionEnd 훅 실행 (또는 /session-review)
-    → Claude 리뷰: 기록할 것 있나?
-    → 분류: 유형 (gotcha/strategy/pattern/decision) + 내구성 (permanent/temporal)
-    → 체크: 여러 주제를 엮는 종합(synthesis) 결론이 있나?
-    → library/[카테고리]/[서브카테고리]/[주제]/ 아래에 파일 작성
-    → LIBRARY.md index + CHANGELOG.md 업데이트
-    → git commit + push
-    → Notion 동기화 (활성화 시)
-
-새 세션 시작
-    → 질문
-    → MCP 서버가 라이브러리 검색 (인덱스 + 본문)
-    → Claude가 관련 항목 읽은 후 응답
+```mermaid
+flowchart LR
+  S[작업 세션] -- 교정·원인 발견 --> R[백그라운드 점검]
+  R --> K[library/ 배운 것]
+  R --> D[decisions/ 프로젝트별 결정]
+  K -- 필요할 때 검색 --> N[다음 세션]
+  D -- 시작할 때 자동으로 --> N
 ```
 
-**유지보수** — 3가지 스킬이 라이브러리를 건강하게 유지합니다:
+배운 것과 정한 것은 쓰임이 달라서 따로 둬요. 누구의 프로젝트에서나 참이면 **지식**이고, Claude가 찾아봐요. 우리가 고른 것이면 **결정**이고, 묻지 않아도 알려 줘요.
 
-| 스킬 | 기능 | 실행 주기 |
-|------|------|----------|
-| `/library-lint` | 관련 태그 양방향 검증, 인덱스 미등록, temporal 항목 staleness 체크 | 주 1회 또는 수동 |
-| `/library-evolve` | 카테고리 밸런스, 템플릿 사용률, 규칙 효과성 분석 후 구조 개선 제안 | 월 1회 |
-| `/session-review` | 세션에서 배운 것 추출 + 파일백 + synthesis 체크 | 세션 종료 시 |
+| 순간 | 하는 일 |
+|---|---|
+| 세션 시작 | 이 저장소의 결정과 공통 결정을 8,000바이트 안에서 넣어요 |
+| 답변 20번마다 | 새로 늘어난 대화에 남길 것이 있는지 확인해요 |
+| 대화 압축 직전 | 발췌를 따로 보관해 다음 점검 때 볼 수 있게 해요 |
+| 대화 압축 뒤, 세션 종료 | 지식 폴더가 git 저장소면 커밋하고 푸시해요. 켜 두었다면 바뀐 지식을 Notion에도 복사해요 |
 
----
+## 볼 만한 부분
+
+### 볼 것이 있을 때만 점검해요
+
+답변마다 점검 에이전트를 띄우면 토큰이 낭비돼요. [저장 점검 훅](hooks/library-save-check.sh)은 먼저 모델 없이 걸러요. 지난 점검 뒤에 늘어난 글만 뽑고, 사람이 쓴 글이 40자 이상인지 보고, 교정·결정·원인 발견의 흔적을 찾아요. 셋을 통과했을 때만 에이전트 하나를 띄우라고 해요.
+
+### 글 모양이 바뀌어도 검색이 깨지지 않아요
+
+예전에는 목차 파일을 정규식으로 해석했어요. 목차 모양이 바뀌자 검색 결과가 0건이 됐어요. 지금 [서버](mcp-server/server.py)는 문서마다 붙은 머리말로 색인을 만들고, 목차는 사람이 읽는 용도로만 남겼어요.
+
+[순위 계산](mcp-server/kb/relevance.py)은 제목, 설명, 태그, 경로, 본문에 다른 무게를 주고 드문 단어를 더 쳐요. 붙여 쓴 말을 나누고 한국어 조사를 떼서 말끝이 달라도 찾아요. `deprecated`로 표시한 문서는 결과에서 빼요.
+
+### 권한은 데이터베이스가 지켜요
+
+팀 모드의 접근 규칙은 앱 코드가 아니라 PostgreSQL의 행 단위 보안에 있어요. 신원은 데이터베이스 로그인에서 바로 가져와서, [세션 변수를 바꿔도 다른 사람이 될 수 없어요](mcp-server/kb/migrations/002_rls.sql). [Claude가 저장하는 글](mcp-server/kb/store.py)은 비밀값이 섞였는지 먼저 검사하고(직접 실행하는 일괄 가져오기는 검사하지 않아요), 옛 버전을 고친 글은 새 글을 덮어쓰는 대신 거절해요.
+
+### 실패한 실험도 공개해요
+
+관련 지식을 모든 질문에 자동으로 붙이면 어떨까요? 재 보니 아직은 안 돼요. 질문 40개로 시험했을 때 더 엄격한 기준은 무관한 주입을 38건 중 14건에서 0건으로 줄였지만, 꼭 붙어야 할 2건도 모두 놓쳤어요. [결과 파일](mcp-server/kb/eval/results.md)은 "목표 미달성"으로 시작하고, 이 기능은 기본으로 꺼져 있어요.
 
 ## 설치
 
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/kangraemin/learnings-for-claude/main/install.sh)
-```
-
-설치 시 한국어/영어 선택 가능. 설치 중 선택:
-- `.claude-library/` git 관리 방식 ([저장 관리 방식](#저장-관리-방식))
-- [Notion 연동](#notion-연동-선택) 여부
-
-### 업데이트
+`git`, `python3`, `jq`, [`uvx`](https://docs.astral.sh/uv/)가 필요해요.
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/kangraemin/learnings-for-claude/main/update.sh)
+git clone https://github.com/kangraemin/ai-knowledge.git
+cd ai-knowledge
+bash install.sh
 ```
 
-### 제거
+꼭 먼저 내려받아 주세요. 설치기가 자기 폴더에서 훅 파일을 복사하기 때문에, 처음 설치할 때 `curl`로 바로 실행하면 실패해요.
+
+설치기는 언어(한국어·영어), 보관 방식, Notion 연동, 프로젝트가 모인 폴더(건너뛸 수 있어요)를 물어봐요. 그다음 이렇게 준비해요.
+
+- 지식 폴더 `~/claude-library/`
+- `~/.claude/settings.json`에 훅과 MCP 서버 등록. 이 파일은 먼저 직접 복사해 두세요. 설치기가 만드는 `.bak`은 설치 도중 다시 쓰여서 새 훅이 이미 들어 있을 수 있어요
+- `~/.claude/CLAUDE.md`에 표시로 감싼 규칙 블록. 표시 밖의 글은 건드리지 않아요
+- `session-review`, `update-learnings`, `code-lesson` 스킬
+
+보관은 로컬 파일만 쓰거나, 여러 기기에서 쓰려면 별도 비공개 git 저장소를 고르세요. 메뉴에 "`~/.claude` repo에 포함"이 나올 수도 있는데, 지식 폴더가 그 바깥에 있어서 실제로는 추적되지 않아요.
+
+### 업데이트와 제거
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/kangraemin/learnings-for-claude/main/uninstall.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/kangraemin/ai-knowledge/main/update.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/kangraemin/ai-knowledge/main/uninstall.sh)
 ```
 
----
+새 버전은 알려 주기만 하고, `LEARNINGS_AUTO_UPDATE=1`일 때만 자동으로 적용해요. 제거해도 `~/claude-library/`는 남아요.
 
 ## MCP 서버
 
-라이브러리는 PyPI에 배포된 MCP 서버를 통해 검색됩니다.
-
-설치 시 `~/.claude/settings.json`에 자동 설정됩니다:
+서버는 PyPI에 [`claude-library-mcp`](https://pypi.org/project/claude-library-mcp/)로 올라가 있어요(Python 3.11 이상). 설치기는 `~/.claude/settings.json`에 등록하는데, Claude Code의 [MCP 문서](https://code.claude.com/docs/en/mcp)는 모든 프로젝트에서 쓰는 서버를 `~/.claude.json`에 둬요. `/mcp`에 `claude-library`가 안 보이면 `~/.claude.json`에 이렇게 넣으세요.
 
 ```json
 {
@@ -114,182 +102,74 @@ bash <(curl -fsSL https://raw.githubusercontent.com/kangraemin/learnings-for-cla
     "claude-library": {
       "command": "uvx",
       "args": ["--with", "mcp<2", "claude-library-mcp@latest"],
-      "env": {
-        "LIBRARY_ROOT": "~/claude-library"
-      }
+      "env": { "LIBRARY_ROOT": "/path/to/claude-library" }
     }
   }
 }
 ```
 
-### 검색
+| 도구 | 하는 일 |
+|---|---|
+| `library_search` | 지식을 찾고, 관련 결정과 예전에 한 지시도 함께 보여 줘요 |
+| `library_read`, `library_list` | 문서 하나 또는 전체 목차를 열어요 |
+| `decision_list`, `decision_search`, `decision_read` | 결정을 같은 방식으로 봐요 |
+| `instruction_search` | 지난 세션에서 내가 입력한 말을 찾아요. 색인은 내 컴퓨터에만 있어요 |
+| `library_write`, `library_relate`, `library_promote` | 쓰기 도구. 팀 모드에서만 돼요 |
 
-`library_search(query)` — topic 이름, 파일 설명, 카테고리, 본문을 모두 검색합니다. 티어별 스코어링(topic > filename > description > category > body), 다중 키워드 AND 바이어스, 단어 경계 매칭을 사용합니다.
+## 설정
 
-### 도구
+| 변수 | 효과 |
+|---|---|
+| `LIBRARY_ROOT` | 지식 폴더 위치 |
+| `LIBRARY_BACKEND` | `files`(기본) 또는 `postgres` |
+| `LIBRARY_USAGE_LOG` | `off`, `aggregate`(기본, 글 대신 해시와 길이만 저장), `full` |
+| `LIBRARY_INSTRUCTIONS=off` | 지난 입력 검색 끄기 |
+| `LIBRARY_TRIGGER=1` | 셸 명령이 실패하면 자동으로 검색하고, 새 지식이 기존 것과 겹치는지 확인 |
+| `LIBRARY_AUTOINJECT=1` | 질문마다 찾아 붙이는 실험 기능 켜기 |
+| `DECISION_INJECT_BYTES` | 세션 시작 때 넣는 결정의 크기 상한 |
 
-| 도구 | 설명 |
-|------|------|
-| `library_search(query)` | 키워드로 라이브러리 검색 |
-| `instruction_search(query, all_projects)` | 사용자가 지난 세션에서 직접 입력한 말 전체를 검색. 세션 기록에서 읽어 로컬에만 두고 커밋하지 않음. `LIBRARY_INSTRUCTIONS=off`로 끔 |
-| `library_read(path)` | 특정 라이브러리 파일 읽기 |
-| `library_list()` | LIBRARY.md 전체 인덱스 조회 |
+`LIBRARY_TRIGGER`와 `LIBRARY_AUTOINJECT`는 어떤 훅을 설치할지 정하는 값이라 `install.sh`나 `update.sh`를 실행할 때 넣어야 해요. 예: `LIBRARY_TRIGGER=1 bash install.sh`
 
----
+두 스크립트는 `--profile user|maintainer`, `--branch <이름>`을 받아요. maintainer는 원문을 기록하고 실패 시 자동 검색을 켜요.
 
-## 저장 관리 방식
+## 팀 모드 (PostgreSQL)
 
-설치 시 선택:
+여러 사람이 개인·팀·저장소 범위로 나눠 한 지식 저장소를 써요. 검색은 단어 일치와 선택 기능인 임베딩(뜻이 비슷한 글 찾기)을 합쳐요. 로컬 데이터베이스(PostgreSQL 17, pgvector, pg_bigm)는 포함된 Compose 파일로 띄워요.
 
-| 방식 | 설명 |
-|------|------|
-| **로컬 파일만** | git 없이 `~/claude-library/`에만 저장 |
-| **~/.claude repo에 포함** | 기존 `~/.claude` git repo 안에서 함께 추적 |
-| **별도 private repo** | library 전용 repo로 분리 관리. 여러 기기 간 동기화 가능. |
+```bash
+uv tool install './mcp-server[postgres]'
+export POSTGRES_PASSWORD='choose-one'
+docker compose up -d --build
+export LIBRARY_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:54329/kb_dev"
+claude-library-kb migrate
+```
 
----
+그다음 사람마다 로그인을 만들어요. MCP 서버를 관리자 계정으로 연결하지 마세요. 순서는 [docs/postgres.md](docs/postgres.md)에 있어요.
+
+## 문서 쓰는 법
+
+파일 이름에 배운 내용이 보여야 해요. `discovery.md`가 아니라 `ar1-lag-is-dominant-signal.md`처럼요. [Claude에게 주는 규칙](templates/claude-rules.md)은 [Open Knowledge Format](https://github.com/GoogleCloudPlatform/open-knowledge-format) 머리말을 쓰라고 하고, 필수 항목은 `type`뿐이에요. 이름 짓기와 기록 기준은 [GUIDE.md](GUIDE.md)에 있는데, 거기 실린 머리말 예시는 아직 옛 방식이에요. 분류는 [TAXONOMY.md](TAXONOMY.md), 목차 생성기와 검사기는 [scripts/okf](scripts/okf/README.md)를 보세요.
 
 ## Notion 연동 (선택)
 
-Library를 Notion 데이터베이스에 미러링할 수 있습니다. 활성화하면 library 저장 시 git push 후 Notion에도 자동 동기화됩니다.
-
-### 설정
-
-`install.sh` 실행 중 아래 질문이 나옵니다:
-
-```
-Library를 Notion에도 연동할까요? [y/N]
-```
-
-Yes 선택 시 필요한 것:
-- **NOTION_TOKEN** — [Notion 통합 페이지](https://www.notion.so/my-integrations)에서 Internal Integration 생성 후 토큰 복사
-- **Notion 페이지 ID** — DB가 생성될 페이지 (페이지 URL의 마지막 32자리)
-
-설치 시 "AI Library" 데이터베이스가 자동 생성됩니다:
-
-| 컬럼 | 타입 | 설명 |
-|------|------|------|
-| Title | title | 항목 이름 |
-| Category | select | 대분류 (`dev`, `ml`, `finance`) |
-| Subcategory | select | 중분류 (`tooling`, `crypto`, `testing`) |
-| Topic | select | 소주제 (`claude-code`, `bb-rsi-longshort`) |
-| Tags | multi_select | 연관 주제 |
-| Created | date | 작성일 |
-| Path | rich_text | library 내 파일 경로 |
-
-### 기존 파일 마이그레이션
+설치할 때 연동을 고르고 Notion 통합 토큰과 페이지 ID를 넣으면 데이터베이스를 만들어요. 그 뒤로는 세션 종료 훅이 바뀐 지식을 복사하는데, 지식 폴더가 git 저장소일 때만 움직여요. 기존 파일은 이렇게 옮겨요.
 
 ```bash
-# 드라이런 — 마이그레이션 대상 확인
 ~/.claude/scripts/notion-library-migrate.sh --dry-run
-
-# 전체 마이그레이션
 ~/.claude/scripts/notion-library-migrate.sh
-
-# 특정 카테고리만
-~/.claude/scripts/notion-library-migrate.sh --category ml
 ```
 
----
+## 테스트
 
-## 구조
+[tests/install.bats](tests/install.bats)에 설치·업데이트·훅을 다루는 셸 테스트 124개, [mcp-server/tests](mcp-server/tests)에 파이썬 테스트 함수 129개가 있어요. PostgreSQL 테스트는 `KB_TEST_DATABASE_URL`이 없으면 건너뛰어요.
 
-분류는 `TAXONOMY.md`를 따릅니다 — 도구명이나 프로젝트명이 아닌 도메인/기법 기준으로 분류합니다.
+## 한계
 
-```
-~/claude-library/
-    LIBRARY.md          ← 검색 가능한 인덱스
-    CHANGELOG.md        ← 모든 변경의 시간순 기록
-    GUIDE.md            ← Claude용 작성 가이드
-    TAXONOMY.md         ← 분류 체계
-    library/
-      tooling/          ← claude-code, mcp-patterns, ...
-      testing/          ← spring-isolation, ...
-      ml/
-        classification/ ← gradient-boosting, ...
-        time-series/
-      finance/
-        crypto/         ← bb-rsi-longshort, donchian, ...
-        equity/         ← cross-momentum, vol-targeting, ...
-      infra/            ← cicd, kaggle-env, ...
-      synthesis/        ← 여러 주제를 엮는 종합 결론
-```
-
-각 지식 파일은 메타데이터와 유형별 템플릿을 사용합니다:
-
-```markdown
-# [제목]
-
-- 날짜: YYYY-MM-DD
-- 출처: [실험명 / 디버깅 / 아티클]
-- durability: permanent | temporal
-- type: gotcha | strategy | pattern | decision
-```
-
-| 유형 | 섹션 | 용도 |
-|------|------|------|
-| **gotcha** | 증상 → 원인 → 해결 → 예방 | API 삽질, 디버깅 |
-| **strategy** | 설정 → 결과 → 결론 → 다음 스텝 | 실험/백테스트 |
-| **pattern** | 언제 → 방법 → 트레이드오프 | 재사용 가능한 기법 |
-| **decision** | 선택지 → 선택 → 근거 | 아키텍처/접근법 결정 |
-
-**Durability**: `permanent`(하드웨어 사실, 수학) vs `temporal`(버전 의존, 설정). lint에서 temporal만 staleness 체크.
-
-**Confidence 태그**: 본문 내 개별 주장에 `[verified]`, `[inferred]`, `[TODO]` 인라인 표시.
-
----
-
-## 왜 만들었나
-
-Claude는 좋은 사고 파트너입니다. 그런데 매 세션이 제로에서 시작됩니다.
-
-과거의 실패, 수정했던 접근법, 반복되는 맥락 — 이걸 사용자가 직접 기억하고 매번 다시 설명해야 합니다.
-
-이 시스템은 그 기억을 사람이 아닌 시스템이 갖도록 합니다.
-
----
-
-### 업데이트 브랜치 선택
-
-```bash
-bash install.sh --branch feat/pg-multiuser-kb
-bash update.sh --branch feat/pg-multiuser-kb
-bash "$HOME/.claude/hooks/learnings-update-check.sh" --branch feat/pg-multiuser-kb --check-only
-bash "$HOME/.claude/hooks/learnings-update-check.sh" --force
-bash update.sh --branch main
-```
-
-브랜치는 `~/.claude/hooks/.learnings-branch`에 저장되며 `LEARNINGS_BRANCH`가 실행 시 우선합니다. `--branch main`은 파일을 삭제합니다. main 외 브랜치는 MCP도 같은 Git 브랜치에서 실행하고, main 복귀 시 PyPI로 복원합니다. 설정 백업은 `settings.json.bak`에 남습니다. 자동 검사는 기본 알림만 하며 `LEARNINGS_AUTO_UPDATE=1`이면 적용합니다.
-
-프롬프트 자동 주입은 기본 off입니다. 설치·업데이트는 기존 등록과 설치 파일을 제거하며, `LIBRARY_AUTOINJECT=1`로 실행하면 옵트인합니다. 양쪽 설정 파일의 기존 MCP 항목에는 다른 키를 보존하며 `alwaysLoad: true`를 적용합니다.
-
-순간 검색 훅은 Bash 실패(`PostToolUseFailure` 포함), `dev-bounce`/`bouncer start`, 새 라이브러리 Markdown 작성 시 실행합니다. 새 문서는 기존 kb 대칭 유사도로 중복을 확인합니다. 제한 시간 5초, 실패 시 조용한 종료, 세션별 동일 오류 1회, `.activity`에 `source=trigger:error|start|write`를 기록합니다. 기본 설치는 maintainer 프로필만이며 `LIBRARY_TRIGGER=1`로 user에도 켜고 `0`으로 끕니다. uninstall 시 제거합니다. CLI 순서는 `LIBRARY_KB_CMD` → 설치된 CLI → 저장된 uvx spec입니다.
-
-공식 문서: [alwaysLoad](https://code.claude.com/docs/en/mcp#exempt-a-server-from-deferral), [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse), [PostToolUseFailure](https://code.claude.com/docs/en/hooks#posttoolusefailure). Bash 공식 응답 필드는 `stdout/stderr/interrupted/isImage`이며 exit code는 있을 때 검사합니다. 실패 이벤트는 최상위 `error`를 사용하며 두 이벤트 모두 `additionalContext`를 지원합니다.
+- 저장 점검은 주로 한국어 표현을 찾아요. 영어 대화에서는 "root cause" 정도에만 반응하니 `/session-review`를 직접 실행하세요.
+- 훅 메시지, 작성 가이드, PostgreSQL 문서는 한국어예요.
+- 검색 품질은 작고 비공개인 표본으로 쟀어요. 믿고 쓰기 전에 [결과](mcp-server/kb/eval/results.md)를 읽어 보세요.
+- 무엇을 적을지는 Claude가 정해요. 메모를 정리하듯 가끔 직접 살펴보세요.
 
 ## 라이선스
 
-MIT
-
-User-scope MCP 서버의 공식 저장 위치는 `~/.claude.json`입니다([공식 문서](https://code.claude.com/docs/en/mcp#user-scope)). 브랜치 전환은 이 파일과 `~/.claude/settings.json`에서 기존 `claude-library` 등록이 있는 곳을 모두 갱신하며, 다른 서버·`type`·`env`·프로젝트 데이터는 보존합니다. 변경 파일마다 `.bak`을 남기고 JSON 검증 후 원자 교체합니다. 깨진 JSON은 수정하지 않습니다. 두 파일 모두 등록이 없으면 기존 settings.json 등록 동작을 유지합니다.
-
-`~/.claude/CLAUDE.md`의 설치 규칙은 `<!-- learnings-for-claude:rules start -->`와 `<!-- learnings-for-claude:rules end -->`로 감쌉니다. 목차는 마커 밖의 사용자 영역입니다. 업데이트는 관리 블록만 교체하고 `.bak`을 남깁니다. 기존 무마커 파일은 보존하고 새 템플릿을 `CLAUDE.md.library-rules.new`에 저장합니다. 새 템플릿을 수동 병합할 때 기존 목차와 자체 규칙은 마커 밖에 유지하세요. 마커 누락·역순·중복은 경고 후 무변경 처리합니다. 제거 시 관리 블록만 삭제하여 목차를 보존하며, 기존 무마커 제거도 지원합니다.
-
-PreCompact는 user/assistant 대화의 증분 발췌를 로컬에 보관하고, 다음 Stop에서 기존 20회 주기보다 우선하여 백그라운드 세션 리뷰를 지시합니다. 압축을 차단하지 않습니다. 대기 발췌는 다음 Stop까지 보관하며 리뷰 발췌는 리뷰어가 삭제합니다. install/update는 라이브러리 `.gitignore`에 `.activity/search-*.jsonl`을 중복 없이 추가합니다. 검색 로그는 기본 aggregate 모드에서 해시·길이만, full 모드에서 원문을 저장합니다. 이미 추적된 파일은 변경하지 않습니다.
-
-[공식 PreCompact 계약](https://code.claude.com/docs/en/hooks#precompact): 공통 입력과 `trigger` (`manual`/`auto`), `custom_instructions`를 받습니다. exit 2 또는 `decision: block`으로 압축 차단은 가능하지만 `systemMessage`와 `continue`는 폐기되며 `additionalContext` 주입은 지원하지 않아 다음 Stop에서 리뷰합니다.
-
-### 정책 문서 변경 이력
-
-update.sh는 실제 관리 블록·GUIDE·TAXONOMY 변경에만 `## 변경 이력` 아래 `process:update.sh` 이력을 추가하고 기존 이력을 보존합니다(maintainer 프로필). 사용자가 수정한 문서는 `.new`로 제시합니다. CLAUDE.md·rules 이력은 `decisions/_global/changelog/` 아래 `type: Changelog` 사이드카에 기록합니다.
-
-정책 파일을 고치면 이력 줄을 쓸 때까지 막던 Stop/SessionStart 검사는 2026-10-22에 뺐습니다. 누가 바꿨는지(세션 링크)와 왜 바꿨는지(메시지)는 git 커밋에 남고, 이 검사가 만든 이력 정리 커밋이 라이브러리 커밋의 14%였습니다. install/update는 예전 `policy-changelog-check.sh` 등록을 지웁니다. 사용량 로거 `library-usage-log.sh`는 별도의 Stop 훅으로 `async: true`, timeout 30초에 등록합니다.
-
-### 사용자 프로필
-
-`bash install.sh --profile user`가 기본값입니다. `update.sh --profile user|maintainer`로 전환할 수 있습니다. 선택은 `~/.claude/hooks/.learnings-profile`에 저장하며 `user` 선택 시 파일을 삭제합니다. `LEARNINGS_PROFILE` 환경변수가 저장값·옵션보다 우선하며 실행 중에만 적용됩니다.
-
-- `user`: 사용량은 기본 `aggregate`로 기록합니다. 프롬프트·검색어 대신 SHA-256 앞 16자와 길이를 저장하며 이력 런타임 `policy-changelog.py`는 설치하지 않습니다.
-- `maintainer`: 기본 `full`로 원문을 기록하고 update.sh 이력 기록용 `policy-changelog.py`를 설치합니다.
-
-`LIBRARY_USAGE_LOG=off|aggregate|full` 환경변수로 언제든 변경할 수 있습니다. 설치기는 `settings.json`의 `env.LIBRARY_USAGE_LOG`에 기본값을 기록하고 별도 관리 표식으로 마지막 기록값을 추적합니다. 직접 변경한 값은 보존합니다(관리값과 동일한 값으로 다시 설정한 경우는 구분할 수 없습니다). `off`는 검색·턴 로깅을 끕니다. aggregate 보고서는 누락 턴의 해시·길이만 표시합니다. 같은 세션의 같은 사람 프롬프트 UUID는 한 번만 기록하며 이후 Stop 호출은 건너뜁니다.
+[MIT](LICENSE)
