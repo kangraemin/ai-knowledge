@@ -385,7 +385,7 @@ for e in hooks:
   install_with_input "1"
   python3 -c "
 import json
-d = json.load(open('$SETTINGS'))
+d = json.load(open('$HOME/.claude.json'))
 mcp = d.get('mcpServers', {}).get('claude-library', {})
 assert mcp.get('command') == 'uvx', mcp
 "
@@ -395,7 +395,7 @@ assert mcp.get('command') == 'uvx', mcp
   install_with_input "1"
   python3 -c "
 import json
-d = json.load(open('$SETTINGS'))
+d = json.load(open('$HOME/.claude.json'))
 mcp = d.get('mcpServers', {}).get('claude-library', {})
 assert any('claude-library-mcp' in a for a in mcp.get('args', [])), mcp
 "
@@ -405,7 +405,7 @@ assert any('claude-library-mcp' in a for a in mcp.get('args', [])), mcp
   install_with_input "1"
   python3 -c "
 import json
-d = json.load(open('$SETTINGS'))
+d = json.load(open('$HOME/.claude.json'))
 mcp = d.get('mcpServers', {}).get('claude-library', {})
 lr = mcp.get('env', {}).get('LIBRARY_ROOT', '')
 assert 'claude-library' in lr, lr
@@ -422,7 +422,7 @@ json.dump(d, open('$SETTINGS', 'w'))
   install_with_input "1"
   python3 -c "
 import json
-d = json.load(open('$SETTINGS'))
+d = json.load(open('$HOME/.claude.json'))
 mcp = d.get('mcpServers', {}).get('claude-library', {})
 assert mcp.get('command') == 'uvx', mcp
 "
@@ -773,26 +773,26 @@ for ev in ('PreToolUse', 'PostToolUse'):
 
 @test "TC-75: update switches MCP source and restores PyPI preserving settings" {
   install_with_input 1
-  jq '.custom = {keep: true} | .mcpServers.other = {command:"other"} | .mcpServers["claude-library"].env.EXTRA = "keep"' "$SETTINGS" > "$SETTINGS.new"
-  mv "$SETTINGS.new" "$SETTINGS"
+  jq '.custom = {keep: true} | .mcpServers.other = {command:"other"} | .mcpServers["claude-library"].env.EXTRA = "keep"' "$HOME/.claude.json" > "$HOME/.claude.json.new"
+  mv "$HOME/.claude.json.new" "$HOME/.claude.json"
   bash "$SOURCE_DIR/update.sh" --branch feat/test
   [ "$(cat "$CLAUDE_DIR/hooks/.learnings-branch")" = feat/test ]
   [ "$(cat "$CLAUDE_DIR/hooks/.learnings-kb-spec")" = "git+https://github.com/kangraemin/learnings-for-claude@feat/test#subdirectory=mcp-server" ]
-  jq -e '.mcpServers["claude-library"].args == ["--with","mcp<2","--from","git+https://github.com/kangraemin/learnings-for-claude@feat/test#subdirectory=mcp-server","claude-library-mcp"]' "$SETTINGS"
-  [ -f "$SETTINGS.bak" ]
-  jq -e ' .custom.keep and .mcpServers.other.command == "other"' "$SETTINGS.bak"
+  jq -e '.mcpServers["claude-library"].args == ["--with","mcp<2","--from","git+https://github.com/kangraemin/learnings-for-claude@feat/test#subdirectory=mcp-server","claude-library-mcp"]' "$HOME/.claude.json"
+  [ -f "$HOME/.claude.json.bak" ]
+  jq -e ' .custom.keep and .mcpServers.other.command == "other"' "$HOME/.claude.json.bak"
   grep -q '^feat/test@' "$CLAUDE_DIR/hooks/.learnings-version"
   bash "$SOURCE_DIR/update.sh" --branch main
   [ ! -e "$CLAUDE_DIR/hooks/.learnings-branch" ]
   grep -qx 'claude-library-mcp==[0-9][0-9A-Za-z.+-]*' "$CLAUDE_DIR/hooks/.learnings-kb-spec"
-  jq -e '.custom.keep and .mcpServers.other.command == "other" and .mcpServers["claude-library"].env.EXTRA == "keep" and .mcpServers["claude-library"].args == ["--with","mcp<2","claude-library-mcp@latest"]' "$SETTINGS"
+  jq -e '.custom.keep and .mcpServers.other.command == "other" and .mcpServers["claude-library"].env.EXTRA == "keep" and .mcpServers["claude-library"].args == ["--with","mcp<2","claude-library-mcp@latest"]' "$HOME/.claude.json"
 }
 
 @test "TC-76: env branch overrides stored branch in install update and checker" {
   export LEARNINGS_BRANCH=feat/env
   install_with_input 1 --branch feat/file
   [ "$(cat "$CLAUDE_DIR/hooks/.learnings-branch")" = feat/file ]
-  jq -e '.mcpServers["claude-library"].args[3] | contains("@feat/env#")' "$SETTINGS"
+  jq -e '.mcpServers["claude-library"].args[3] | contains("@feat/env#")' "$HOME/.claude.json"
   bash "$SOURCE_DIR/update.sh"
   grep -q '^feat/env@' "$CLAUDE_DIR/hooks/.learnings-version"
   bash "$SOURCE_DIR/scripts/update-check.sh" --check-only
@@ -806,13 +806,13 @@ for ev in ('PreToolUse', 'PostToolUse'):
   [ "$(cat "$CLAUDE_DIR/hooks/.learnings-branch")" = feat/api ]
   [ "$(cat "$CLAUDE_DIR/hooks/.learnings-kb-spec")" = "git+https://github.com/kangraemin/learnings-for-claude@feat/api#subdirectory=mcp-server" ]
   grep -q '/commits/feat/api' "$CURL_LOG"
-  jq -e '.mcpServers["claude-library"].args[3] | contains("@feat/api#")' "$SETTINGS"
+  jq -e '.mcpServers["claude-library"].args[3] | contains("@feat/api#")' "$HOME/.claude.json"
   run bash "$SOURCE_DIR/scripts/update-check.sh" --branch main --check-only
   [ "$status" -eq 0 ]
   [ ! -e "$CLAUDE_DIR/hooks/.learnings-branch" ]
   grep -qx 'claude-library-mcp==[0-9][0-9A-Za-z.+-]*' "$CLAUDE_DIR/hooks/.learnings-kb-spec"
   grep -q '/commits/main' "$CURL_LOG"
-  jq -e '.mcpServers["claude-library"].args == ["--with","mcp<2","claude-library-mcp@latest"]' "$SETTINGS"
+  jq -e '.mcpServers["claude-library"].args == ["--with","mcp<2","claude-library-mcp@latest"]' "$HOME/.claude.json"
 }
 
 @test "TC-78: checker reads legacy and branch versions without cross-branch equality" {
@@ -1136,6 +1136,9 @@ PY
 @test "TC-94: all entrypoints switch and restore both MCP files preserving user objects" {
   install_with_input 1
   mcp_user_fixture
+  # settings.json 에 예전 등록이 남은 설치: 두 곳 모두 갱신해야 한다
+  jq '.mcpServers["claude-library"] = {command:"uvx", args:["old"]}' "$SETTINGS" > "$SETTINGS.new"
+  mv "$SETTINGS.new" "$SETTINGS"
   local entry branch
   for entry in install update checker; do
     for branch in feat/dual main; do
@@ -1588,4 +1591,20 @@ STUB
   grep -q '개인정보는 로컬 파일에서 읽는다' "$TEST_HOME/ctx"
   grep -q '개인정보는 ~/x.md 를 읽는다.' "$TEST_HOME/ctx"
   ! grep -q '이미 실린 규칙' "$TEST_HOME/ctx"
+}
+
+@test "TC-125: settings.json backup keeps the pre-install file" {
+  echo '{"hooks":{},"mine":1}' > "$SETTINGS"
+  cp "$SETTINGS" "$TEST_HOME/original"
+  install_with_input 1
+  cmp "$TEST_HOME/original" "$SETTINGS.bak"
+}
+
+@test "TC-126: MCP entry only in settings.json moves to .claude.json and uninstall removes it" {
+  echo '{"hooks":{},"mcpServers":{"claude-library":{"command":"uvx","args":["old"],"env":{"LIBRARY_ROOT":"/custom"}}}}' > "$SETTINGS"
+  install_with_input 1
+  jq -e '.mcpServers["claude-library"].env.LIBRARY_ROOT == "/custom"' "$HOME/.claude.json"
+  sed 's|</dev/tty||g' "$SOURCE_DIR/uninstall.sh" > "$TEST_HOME/uninstall.sh"
+  bash "$TEST_HOME/uninstall.sh" "$TEST_HOME" <<< n
+  jq -e '.mcpServers | has("claude-library") | not' "$HOME/.claude.json"
 }

@@ -3,7 +3,7 @@
 
 정책은 pull(검색)이 아니라 push(자동 주입)여야 지켜진다.
 2026-10-22 감사: 7% 가 하니스 10KB 한도를 넘어 프리뷰만 들어갔고, 파일마다 도는 셸 루프로 2.5~3.7초 걸렸다.
-  -> 한 번의 파이썬으로 읽고, 총 8KB 상한(넘치면 요약 -> 제목 순으로 줄임), compact 때는 제목만.
+  -> 한 번의 파이썬으로 읽고, 총 8KB 상한(넘치면 요약 -> 공통 목록 -> 레포 목록 순으로 줄임), compact 때는 제목만.
 """
 import json
 import os
@@ -42,8 +42,9 @@ def entries(folder, loaded):
                 text = f.read_text(errors='ignore')
             except OSError:
                 continue
-            if not re.search(r'^status: *(stable|draft)', text, re.M):
-                continue
+            front = text.split('\n---', 1)[0] if text.startswith('---') else text
+            if re.search(r'^status: *["\']?(deprecated|superseded)', front, re.M):
+                continue  # status 가 없거나 active 면 살아 있는 결정이다
             rel = 'decisions/' + str(f.relative_to(LIB / 'decisions'))
             if rel in loaded:  # CLAUDE.md 에 why 마커로 이미 실린 규칙
                 continue
@@ -70,14 +71,17 @@ def render(items, with_summary):
     return '\n'.join(lines)
 
 
-def build(repo, local, glob, local_sum, glob_sum, cut=None):
+def build(repo, local, glob, local_sum, glob_sum, keep_local=None, keep_glob=None):
+    shown = local if keep_local is None else local[:keep_local]
+    common = glob if keep_glob is None else glob[:keep_glob]
     parts = [HEADER]
-    if local:
-        shown = local if cut is None else local[:cut]
-        note = f' (전체 {len(local)}건 중 {len(shown)}건만 주입 — 나머지는 decision_list("{repo}") 로 확인하라)' if len(shown) < len(local) else ''
-        parts.append(f'# 이 레포({repo})의 확정된 결정사항 {len(shown)}건{note}\n' + render(shown, local_sum))
-    if glob:
-        parts.append('# 모든 프로젝트 공통 결정사항 (CLAUDE.md 에 없는 것)\n' + render(glob, glob_sum))
+    if shown:
+        parts.append(f'# 이 레포({repo})의 확정된 결정사항 {len(shown)}건\n' + render(shown, local_sum))
+    if common:
+        parts.append('# 모든 프로젝트 공통 결정사항 (CLAUDE.md 에 없는 것)\n' + render(common, glob_sum))
+    left = len(local) - len(shown) + len(glob) - len(common)
+    if left:
+        parts.append(f'길이 제한으로 {left}건을 뺐다. 빠진 결정은 decision_search 로 찾는다.')
     return '\n\n'.join(parts)
 
 
@@ -94,7 +98,7 @@ def main():
     if not local and not glob:
         return
     compact = data.get('source') == 'compact'
-    # 줄이는 순서: 공통 요약 80자 -> 레포 요약 80자 -> 공통 요약 빼기 -> 레포 요약 빼기 -> 레포 목록 자르기
+    # 줄이는 순서: 공통 요약 80자 -> 레포 요약 80자 -> 공통 요약 빼기 -> 레포 요약 빼기 -> 공통 목록 -> 레포 목록
     plans = [(True, True), (True, 80), (80, 80), (80, False), (False, False)]
     if compact:
         plans = [(False, False)]
@@ -103,10 +107,13 @@ def main():
         text = build(repo, local, glob, local_sum, glob_sum)
         if len(text.encode()) <= LIMIT:
             break
-    cut = len(local)
-    while len(text.encode()) > LIMIT and cut > 0:
-        cut -= 1
-        text = build(repo, local, glob, False, False, cut)
+    keep_local, keep_glob = len(local), len(glob)
+    while len(text.encode()) > LIMIT and (keep_local or keep_glob):
+        if keep_glob:
+            keep_glob -= 1
+        else:
+            keep_local -= 1
+        text = build(repo, local, glob, False, False, keep_local, keep_glob)
     print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}}, ensure_ascii=False))
 
 

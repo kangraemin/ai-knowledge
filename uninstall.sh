@@ -101,6 +101,18 @@ if [ "$_lfc_installed" = "1" ]; then
       echo "  ⚠️ settings.json 갱신 실패 — 훅 등록이 남았을 수 있다"
     fi
   fi
+  if command -v jq &>/dev/null; then
+    for _cj in "$HOME/.claude.json" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/.claude.json"}; do
+      jq -e '.mcpServers["claude-library"]' "$_cj" >/dev/null 2>&1 || continue
+      cp -p "$_cj" "$_cj.tmp.$$"  # 권한 유지
+      if jq 'del(.mcpServers["claude-library"])' "$_cj" > "$_cj.tmp.$$"; then
+        mv "$_cj.tmp.$$" "$_cj"
+        echo "  $_cj 의 MCP 등록 해제"
+      else
+        rm -f "$_cj.tmp.$$"
+      fi
+    done
+  fi
 fi
 
 # 4. ~/.claude/CLAUDE.md 의 Library 블록 제거 (install 은 여기에 쓴다)

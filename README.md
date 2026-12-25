@@ -77,7 +77,7 @@ Clone first: the installer copies hook files from its own folder, so piping it f
 The installer asks for a language (Korean or English), how to store the library, whether to sync to Notion, and, if you like, which folder holds your projects. It then sets up:
 
 - the library in `~/claude-library/`
-- hooks and the MCP server in `~/.claude/settings.json`. Copy this file yourself first: the installer rewrites its own `.bak` partway through, so that copy may already contain the new hooks
+- hooks in `~/.claude/settings.json` and the MCP server in `~/.claude.json`. The files as they were before the install are kept next to them as `.bak`
 - a marked block of rules in `~/.claude/CLAUDE.md`; text outside the markers is left alone
 - the `session-review`, `update-learnings` and `code-lesson` skills
 
@@ -94,7 +94,7 @@ Updates are announced, not applied, unless you set `LEARNINGS_AUTO_UPDATE=1`. Un
 
 ## MCP server
 
-The server is published on PyPI as [`claude-library-mcp`](https://pypi.org/project/claude-library-mcp/) (Python 3.11 or newer). The installer adds it to `~/.claude/settings.json`, but Claude Code's [MCP docs](https://code.claude.com/docs/en/mcp) keep user-wide servers in `~/.claude.json`. If `/mcp` does not list `claude-library`, add this to `~/.claude.json`:
+The server is published on PyPI as [`claude-library-mcp`](https://pypi.org/project/claude-library-mcp/) (Python 3.11 or newer). The installer registers it in `~/.claude.json`, as the [MCP docs](https://code.claude.com/docs/en/mcp) describe. An entry that an earlier install put only in `~/.claude/settings.json` is copied there on the next install or update. To add it by hand, put this in `~/.claude.json`:
 
 ```json
 {
@@ -161,7 +161,7 @@ Say yes during installation and provide a Notion integration token and a page ID
 
 ## Tests
 
-The repository has 124 shell cases for the installer, updater and hooks in [tests/install.bats](tests/install.bats) and 129 Python test functions in [mcp-server/tests](mcp-server/tests). The PostgreSQL tests are skipped unless `KB_TEST_DATABASE_URL` is set.
+The repository has 126 shell cases for the installer, updater and hooks in [tests/install.bats](tests/install.bats) and 131 Python test functions in [mcp-server/tests](mcp-server/tests). The PostgreSQL tests are skipped unless `KB_TEST_DATABASE_URL` is set.
 
 ## Limits
 

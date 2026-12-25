@@ -19,7 +19,7 @@ configure_library_hooks() {
     .hooks.PostToolUseFailure = ((.hooks.PostToolUseFailure // [] | strip("library-trigger\\.sh")) +
       (if $trig == "1" then [{matcher:"Bash",hooks:[{type:"command",command:($dir+"/library-trigger.sh"),timeout:5}]}] else [] end))
   ' "$settings" > "$tmp" || { rm -f "$tmp"; return 1; }
-  cp -p "$settings" "$settings.bak" && mv "$tmp" "$settings" || return 1
+  { [ -n "${LFC_KEEP_BACKUP:-}" ] || cp -p "$settings" "$settings.bak"; } && mv "$tmp" "$settings" || return 1
   if [ "$trigger" = 1 ]; then
     cp "$package/hooks/library-trigger.sh" "$package/hooks/library-trigger.py" "$dest/"
     chmod +x "$dest/library-trigger.sh"

@@ -96,12 +96,23 @@ library/
 
 ## 지식 파일 형식
 
-```markdown
-# [제목]
+맨 위에 OKF v0.2 프론트매터를 둔다. `type` 은 필수다.
 
-- 날짜: YYYY-MM-DD
-- 출처: [실험명 / 링크 / 경험]
-- source_session: [워크로그 날짜/시간 or 세션 컨텍스트 — 어느 세션에서 발견했는지]
+```markdown
+---
+type: Gotcha                  # 필수. Gotcha, Pattern, Lesson, Reference, Decision 등
+title: 제목
+description: 한 줄 요약
+tags: [tooling, claude-code]
+status: stable                # draft | stable | deprecated
+generated: { by: claude-code/<모델>, at: YYYY-MM-DDTHH:MM:SSZ }
+sources:
+  - id: origin
+    resource: note:<slug>
+    title: 어떤 실험·삽질·링크에서 나왔는지
+---
+
+# 제목
 
 ## 내용
 핵심 내용. 데이터, 수치, 상황 설명.
@@ -137,10 +148,17 @@ library/
 - 아직 패턴이 보이지 않으면 스킵 (강제 아님)
 
 ```markdown
-# [종합 제목]
+---
+type: Synthesis
+title: 종합 제목
+description: 한 줄 요약
+status: stable
+generated: { by: claude-code/<모델>, at: YYYY-MM-DDTHH:MM:SSZ }
+---
 
-- 날짜: YYYY-MM-DD
-- 참조: [topic1 경로], [topic2 경로], [topic3 경로]
+# 종합 제목
+
+참조: [topic1 경로], [topic2 경로], [topic3 경로]
 
 ## 종합
 여러 주제에서 도출한 공통 결론.

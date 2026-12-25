@@ -77,7 +77,7 @@ bash install.sh
 설치기는 언어(한국어·영어), 보관 방식, Notion 연동, 프로젝트가 모인 폴더(건너뛸 수 있어요)를 물어봐요. 그다음 이렇게 준비해요.
 
 - 지식 폴더 `~/claude-library/`
-- `~/.claude/settings.json`에 훅과 MCP 서버 등록. 이 파일은 먼저 직접 복사해 두세요. 설치기가 만드는 `.bak`은 설치 도중 다시 쓰여서 새 훅이 이미 들어 있을 수 있어요
+- `~/.claude/settings.json`에 훅, `~/.claude.json`에 MCP 서버 등록. 설치 전 원본은 각 파일 옆 `.bak`에 남아요
 - `~/.claude/CLAUDE.md`에 표시로 감싼 규칙 블록. 표시 밖의 글은 건드리지 않아요
 - `session-review`, `update-learnings`, `code-lesson` 스킬
 
@@ -94,7 +94,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/kangraemin/ai-knowledge/main
 
 ## MCP 서버
 
-서버는 PyPI에 [`claude-library-mcp`](https://pypi.org/project/claude-library-mcp/)로 올라가 있어요(Python 3.11 이상). 설치기는 `~/.claude/settings.json`에 등록하는데, Claude Code의 [MCP 문서](https://code.claude.com/docs/en/mcp)는 모든 프로젝트에서 쓰는 서버를 `~/.claude.json`에 둬요. `/mcp`에 `claude-library`가 안 보이면 `~/.claude.json`에 이렇게 넣으세요.
+서버는 PyPI에 [`claude-library-mcp`](https://pypi.org/project/claude-library-mcp/)로 올라가 있어요(Python 3.11 이상). 설치기는 [MCP 문서](https://code.claude.com/docs/en/mcp)대로 `~/.claude.json`에 등록해요. 예전 설치가 `~/.claude/settings.json`에만 넣은 항목은 다음 설치나 업데이트 때 `~/.claude.json`으로 복사돼요. 직접 넣으려면 `~/.claude.json`에 이렇게 쓰세요.
 
 ```json
 {
@@ -161,7 +161,7 @@ claude-library-kb migrate
 
 ## 테스트
 
-[tests/install.bats](tests/install.bats)에 설치·업데이트·훅을 다루는 셸 테스트 124개, [mcp-server/tests](mcp-server/tests)에 파이썬 테스트 함수 129개가 있어요. PostgreSQL 테스트는 `KB_TEST_DATABASE_URL`이 없으면 건너뛰어요.
+[tests/install.bats](tests/install.bats)에 설치·업데이트·훅을 다루는 셸 테스트 126개, [mcp-server/tests](mcp-server/tests)에 파이썬 테스트 함수 131개가 있어요. PostgreSQL 테스트는 `KB_TEST_DATABASE_URL`이 없으면 건너뛰어요.
 
 ## 한계
 

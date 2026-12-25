@@ -5,40 +5,54 @@
 # 설치/수동 업데이트에서도 같은 MCP 전환 함수를 사용한다.
 update_library_mcp() {
   local branch="$1" spec="$2" mode="${3:-update}"
-  local sf tmp snapshot found=false
+  local sf tmp snapshot found=false seed=null
   # CLAUDE_CONFIG_DIR 을 쓰면 Claude Code 는 그 폴더의 .claude.json 만 읽는다.
   # 여기를 빼먹으면 alwaysLoad 가 안 걸려 위키 도구가 숨고, 세션이 검색을 안 부른다.
+  # Claude Code 는 전역(user scope) MCP 서버를 .claude.json 에서만 읽는다. settings.json 의 mcpServers 는 안 읽는다.
+  local primary="$HOME/.claude.json"
   local -a targets=("$HOME/.claude/settings.json" "$HOME/.claude.json")
-  [ -n "${CLAUDE_CONFIG_DIR:-}" ] && targets+=("$CLAUDE_CONFIG_DIR/.claude.json")
+  if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
+    primary="$CLAUDE_CONFIG_DIR/.claude.json"
+    targets+=("$primary")
+  fi
   command -v jq >/dev/null 2>&1 || { echo "브랜치 설정에는 jq가 필요합니다." >&2; return 1; }
-  # 어느 한쪽에만 등록되어 있으면 다른 파일에 중복 등록하지 않는다.
   for sf in "${targets[@]}"; do
     [ -f "$sf" ] || continue
     if ! jq -e -s 'length == 1 and (.[0] | type == "object")' "$sf" >/dev/null 2>&1; then
       echo "경고: $sf JSON 오류 — MCP 변경 중단" >&2
       return 1
     fi
-    if jq -e '.mcpServers["claude-library"] | type == "object"' "$sf" >/dev/null; then
+    if [ "$sf" != "$HOME/.claude/settings.json" ] && jq -e '.mcpServers["claude-library"] | type == "object"' "$sf" >/dev/null; then
       found=true
     fi
   done
+  # .claude.json 어디에도 없으면 만들고, settings.json 에만 있던 예전 등록의 내용을 옮겨 담는다.
+  if [ "$found" = false ]; then
+    if [ ! -f "$primary" ]; then
+      mkdir -p "$(dirname "$primary")" && (umask 077; echo '{}' > "$primary") || return 1
+    fi
+    if [ -f "$HOME/.claude/settings.json" ]; then
+      seed=$(jq -c '.mcpServers["claude-library"] // null' "$HOME/.claude/settings.json") || return 1
+    fi
+  fi
   for sf in "${targets[@]}"; do
     [ -f "$sf" ] || continue
     if ! jq -e '.mcpServers["claude-library"] | type == "object"' "$sf" >/dev/null; then
-      # 등록이 전혀 없을 때만 기존 settings.json 등록 동작을 유지한다.
-      [ "$found" = false ] && [ "$sf" = "$HOME/.claude/settings.json" ] || continue
+      # 이미 등록된 .claude.json 이 있으면 다른 파일에 중복 등록하지 않는다.
+      [ "$found" = false ] && [ "$sf" = "$primary" ] || continue
     fi
     snapshot=$(mktemp "$sf.snapshot.XXXXXX") || return 1
     tmp=$(mktemp "$sf.tmp.XXXXXX") || { rm -f "$snapshot"; return 1; }
     # 변경 직전 스냅샷을 사용하고 동시 쓰기가 감지되면 덮어쓰지 않는다.
     if ! cp -p "$sf" "$snapshot" || ! jq --arg branch "$branch" --arg spec "$spec" \
-      --arg home "$HOME" --arg mode "$mode" '
+      --arg home "$HOME" --arg mode "$mode" --argjson seed "$seed" '
+      .mcpServers["claude-library"] = (.mcpServers["claude-library"] // $seed // {}) |
       .mcpServers["claude-library"].alwaysLoad = true |
       .mcpServers["claude-library"].command = "uvx" |
       .mcpServers["claude-library"].args = (if $branch == "main" then
         ["--with", "mcp<2", "claude-library-mcp@latest"] else
         ["--with", "mcp<2", "--from", $spec, "claude-library-mcp"] end) |
-      if $mode == "install" then
+      if $mode == "install" or .mcpServers["claude-library"].env.LIBRARY_ROOT == null then
         .mcpServers["claude-library"].env.LIBRARY_ROOT //= ($home + "/claude-library")
       else . end
     ' "$snapshot" > "$tmp" || ! jq -e -s 'length == 1 and (.[0] | type == "object")' "$tmp" >/dev/null; then
@@ -52,7 +66,8 @@ update_library_mcp() {
       return 1
     fi
     if ! cmp -s "$sf" "$tmp"; then
-      cp -p "$snapshot" "$sf.bak" && mv "$tmp" "$sf" || { rm -f "$snapshot" "$tmp"; return 1; }
+      # 설치 중에는 install.sh 가 처음에 만든 .bak 을 덮어쓰지 않는다.
+      { [ -n "${LFC_KEEP_BACKUP:-}" ] || cp -p "$snapshot" "$sf.bak"; } && mv "$tmp" "$sf" || { rm -f "$snapshot" "$tmp"; return 1; }
     fi
     rm -f "$snapshot" "$tmp"
   done

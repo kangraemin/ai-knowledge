@@ -81,6 +81,13 @@ if [ -f "$SETTINGS" ] && command -v jq >/dev/null 2>&1; then
 fi
 HOOK_DEST="$CLAUDE_DIR/hooks/library-sync.sh"
 
+# 설치 전 원본을 한 번만 백업한다. 설치 중간에 다시 쓰면 새 훅이 섞인다.
+for _f in "$SETTINGS" "$HOME/.claude.json" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/.claude.json"}; do
+  [ -f "$_f" ] || continue
+  if command -v jq >/dev/null 2>&1 && ! jq -e . "$_f" >/dev/null 2>&1; then continue; fi
+  cp -p "$_f" "$_f.bak"
+done
+
 # --- 언어 선택 / Language selection ---
 echo "Select language / 언어를 선택하세요"
 echo "  1) 한국어"
@@ -180,10 +187,20 @@ library/
 ## 지식 파일 형식
 
 ```markdown
-# [제목]
+---
+type: Lesson
+title: 제목
+description: 한 줄 요약
+tags: [category, topic]
+status: stable
+generated: { by: claude-code, at: YYYY-MM-DDTHH:MM:SSZ }
+sources:
+  - id: origin
+    resource: note:slug
+    title: 실험명 / 링크 / 경험
+---
 
-- 날짜: YYYY-MM-DD
-- 출처: [실험명 / 링크 / 경험]
+# 제목
 
 ## 내용
 핵심 내용. 데이터, 수치, 상황 설명.
@@ -208,10 +225,20 @@ fi
 
 if [ ! -f "$LIB_DIR/library/_template.md" ]; then
   cat > "$LIB_DIR/library/_template.md" << 'EOF'
-# [제목]
+---
+type: Lesson
+title: 제목
+description: 한 줄 요약
+tags: [category, topic]
+status: stable
+generated: { by: claude-code, at: YYYY-MM-DDTHH:MM:SSZ }
+sources:
+  - id: origin
+    resource: note:slug
+    title: 실험명 / 링크 / 경험
+---
 
-- 날짜: YYYY-MM-DD
-- 출처: [실험명 / 링크 / 경험]
+# 제목
 
 ## 내용
 핵심 내용. 데이터, 수치, 상황 설명.
@@ -386,7 +413,7 @@ else
   cp "$SCRIPT_DIR/hooks/library-sync.sh" "$HOOK_DEST"
   chmod +x "$HOOK_DEST"
 
-  [ -f "$SETTINGS" ] && cp "$SETTINGS" "$SETTINGS.bak" || echo "{\"hooks\":{}}" > "$SETTINGS"
+  [ -f "$SETTINGS" ] || echo "{\"hooks\":{}}" > "$SETTINGS"
 
   HOOK_JSON="{\"hooks\":[{\"type\":\"command\",\"command\":\"$HOOK_DEST\",\"timeout\":30}]}"
   jq --argjson hook "$HOOK_JSON" '
@@ -632,10 +659,20 @@ Library 경로: `~/claude-library/library/`
 
 ### 지식 파일 형식
 ```markdown
-# [제목]
+---
+type: Lesson
+title: 제목
+description: 한 줄 요약
+tags: [category, topic]
+status: stable
+generated: { by: claude-code, at: YYYY-MM-DDTHH:MM:SSZ }
+sources:
+  - id: origin
+    resource: note:slug
+    title: 실험명 / 링크 / 경험
+---
 
-- 날짜: YYYY-MM-DD
-- 출처: [세션 설명 / 경험]
+# 제목
 
 ## 내용
 핵심 내용. 구체적으로.
@@ -714,12 +751,12 @@ fi
 
 # 순간 검색 훅은 프로필과 무관하게 공통 등록한다.
 source "$SCRIPT_DIR/scripts/library-hooks.sh"
-configure_library_hooks "$SCRIPT_DIR"
+LFC_KEEP_BACKUP=1 configure_library_hooks "$SCRIPT_DIR"
 
 # --- MCP 서버 등록 ---
 if command -v jq >/dev/null 2>&1; then
   source "$SCRIPT_DIR/scripts/update-check.sh"
-  update_library_mcp "$BRANCH" "$KB_SPEC" install
+  LFC_KEEP_BACKUP=1 update_library_mcp "$BRANCH" "$KB_SPEC" install
   echo "  $(msg 'MCP 서버 등록: claude-library-mcp (uvx)' 'MCP server registered: claude-library-mcp (uvx)')"
 fi
 
